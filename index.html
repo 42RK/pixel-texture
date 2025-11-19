@@ -1,0 +1,1740 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixel Art Live Preview</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap");
+
+      /* Background Canvas Styling */
+      #backgroundCanvas {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        z-index: -2;
+        filter: blur(12px);
+        opacity: 0.66;
+        pointer-events: none;
+      }
+
+      /* Main Body and Content Styling */
+      body {
+        font-family: "Inter", sans-serif;
+        background-color: #f3f4f6;
+        color: #1f2937;
+        min-height: 100vh;
+        display: flex;
+        padding: 0;
+        position: relative;
+        z-index: 0;
+      }
+
+      /* Fixed Sidebar Styling */
+      #sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        height: 100vh;
+        width: 18rem; /* w-72 */
+        background-color: #ffffff;
+        box-shadow: 6px 0 15px rgba(0, 0, 0, 0.1);
+        padding: 1.5rem;
+        overflow-y: auto;
+        z-index: 10;
+      }
+
+      /* Main Content Area Styling */
+      #mainContent {
+        flex-grow: 1;
+        margin-left: 18rem;
+        padding: 2rem 2rem;
+        max-width: calc(100% - 18rem);
+      }
+
+      /* General Canvas Styling */
+      canvas {
+        border-radius: 0.5rem;
+        box-shadow: 0 5px 10px -3px rgba(0, 0, 0, 0.1),
+          0 2px 4px -2px rgba(0, 0, 0, 0.05);
+        touch-action: none;
+        user-select: none;
+      }
+      .editor-canvas {
+        border: 2px solid #9ca3af;
+        cursor: crosshair;
+        /* Updated: Extended canvas size for wrap-around view (2x320 = 640px) */
+        width: 640px;
+        height: 640px;
+      }
+      .viewer-canvas {
+        border: 2px solid #047857;
+        background-color: #e5e7eb;
+      }
+
+      /* Active Tool State */
+      .tool-button.active {
+        box-shadow: 0 0 0 4px #3b82f6;
+        border-color: #3b82f6;
+      }
+
+      /* Media Query for smaller screens (collapse sidebar) */
+      @media (max-width: 1024px) {
+        #sidebar {
+          position: static;
+          width: 100%;
+          height: auto;
+          box-shadow: none;
+          border-bottom: 4px solid #3b82f6;
+        }
+        #mainContent {
+          margin-left: 0;
+          padding: 1rem;
+          max-width: 100%;
+        }
+        body {
+          flex-direction: column;
+        }
+      }
+
+      /* ---------- global lowercase ---------- */
+      /* make visible text lowercase everywhere (strong override) */
+      * {
+        text-transform: lowercase !important;
+      }
+
+      /* ---------- button/base controls ---------- */
+      /* Apply to native buttons and the main button classes used in your file */
+      button,
+      input[type="button"],
+      input[type="submit"],
+      #eyedropperBtn,
+      #applyGridSizeBtn,
+      .create-variation-btn,
+      .delete-variation-btn,
+      .save-png-btn,
+      .reset-view-btn,
+      .clear-texture-btn,
+      .tool-button {
+        background-color: #ffffff !important; /* white background */
+        color: #000000 !important; /* black text */
+        border: 1px solid transparent !important; /* invisible border by default */
+        box-shadow: none !important; /* remove colored shadows */
+        text-decoration: none !important;
+        text-transform: lowercase !important; /* ensure the element label itself is lowercase */
+      }
+
+      /* Keep SVG icons matching the button text color */
+      button svg,
+      .tool-button svg {
+        stroke: currentColor !important;
+        fill: none !important;
+      }
+
+      /* Remove any hover background color changes coming from Tailwind utilities */
+      button:hover,
+      .tool-button:hover,
+      .create-variation-btn:hover,
+      .delete-variation-btn:hover,
+      .save-png-btn:hover,
+      .reset-view-btn:hover,
+      .clear-texture-btn:hover,
+      #eyedropperBtn:hover,
+      #applyGridSizeBtn:hover {
+        background-color: #ffffff !important; /* keep background white on hover */
+        color: #000000 !important;
+        border-color: rgba(
+          0,
+          0,
+          0,
+          0.12
+        ) !important; /* faint border becomes visible on hover */
+        box-shadow: none !important;
+      }
+
+      /* Focus state: show a subtle outline for accessibility (visible only on keyboard focus) */
+      button:focus,
+      .tool-button:focus,
+      .create-variation-btn:focus,
+      .delete-variation-btn:focus,
+      .save-png-btn:focus,
+      .reset-view-btn:focus,
+      .clear-texture-btn:focus,
+      #eyedropperBtn:focus,
+      #applyGridSizeBtn:focus {
+        outline: 3px solid rgba(0, 0, 0, 0.06) !important;
+        outline-offset: 2px !important;
+        border-color: rgba(0, 0, 0, 0.16) !important;
+      }
+
+      /* Active tool / selected state: convert the current blue highlight to a subtle neutral ring */
+      .tool-button.active {
+        box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.04) !important;
+        border-color: rgba(0, 0, 0, 0.12) !important;
+      }
+
+      /* Palette swatches and color inputs: keep their visuals but make labels lowercase */
+      .palette-swatch-item,
+      #primaryColorPicker,
+      #secondaryColorPicker {
+        text-transform: lowercase !important;
+      }
+
+      /* If you want form inputs and textareas to also appear lowercase in their displayed values: */
+      input[type="text"],
+      input[type="number"],
+      textarea {
+        text-transform: lowercase !important;
+      }
+
+      /* Prevent any unexpected background from showing on hover for elements that still have Tailwind classes */
+      .bg-indigo-600:hover,
+      .bg-blue-500:hover,
+      .bg-orange-500:hover,
+      .bg-purple-600:hover,
+      .bg-green-600:hover,
+      .bg-red-600:hover,
+      .bg-indigo-600,
+      .bg-blue-500,
+      .bg-orange-500,
+      .bg-purple-600,
+      .bg-green-600,
+      .bg-red-600 {
+        background-color: transparent !important;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Background Canvas (Fixed and Panning) -->
+    <canvas id="backgroundCanvas"></canvas>
+
+    <!-- Sidebar with Global Controls -->
+    <div id="sidebar">
+      <h1 class="text-3xl font-bold text-green-700 mb-6 text-center">
+        Controls
+      </h1>
+
+      <!-- NEW: Grid Size Control -->
+      <div
+        class="bg-indigo-50 p-4 rounded-xl shadow-inner mb-6 border border-indigo-200"
+      >
+        <h2 class="text-xl font-semibold mb-3 text-center text-indigo-800">
+          size
+        </h2>
+        <div class="flex flex-col gap-3">
+          <input
+            type="number"
+            id="gridDimensionInput"
+            value="16"
+            min="8"
+            max="64"
+            step="8"
+            class="w-full p-2 rounded-lg border-2 border-indigo-400 focus:ring-indigo-500 focus:border-indigo-500 text-center font-mono"
+          />
+          <button
+            id="applyGridSizeBtn"
+            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition duration-300 shadow-md text-sm"
+          >
+            Apply (Clears data)
+          </button>
+        </div>
+        <p class="text-xs text-indigo-600 mt-2 text-center">
+          Current size: <span id="currentGridSize">16x16</span>
+        </p>
+      </div>
+
+      <!-- Color Picker & Eyedropper -->
+      <div class="bg-gray-50 p-4 rounded-xl shadow-inner mb-6">
+        <h2 class="text-xl font-semibold mb-3 text-center">Drawing Colors</h2>
+
+        <!-- Primary Color (LMB) -->
+        <div class="flex flex-col items-center gap-2 mb-4">
+          <p class="text-sm font-medium text-gray-700">Primary (Left Click)</p>
+          <input
+            type="color"
+            id="primaryColorPicker"
+            value="#000000"
+            class="w-16 h-16 rounded-lg cursor-pointer border-4 border-blue-500"
+            title="Primary drawing color (Left Click)"
+          />
+        </div>
+
+        <!-- Secondary Color (RMB) -->
+        <div class="flex flex-col items-center gap-2 border-t pt-4">
+          <p class="text-sm font-medium text-gray-700">
+            Secondary (Right Click)
+          </p>
+          <input
+            type="color"
+            id="secondaryColorPicker"
+            value="#FFFFFF"
+            class="w-16 h-16 rounded-lg cursor-pointer border-4 border-red-500"
+            title="Secondary drawing color (Right Click)"
+          />
+        </div>
+
+        <!-- Eyedropper Button -->
+        <button
+          id="eyedropperBtn"
+          class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 rounded-lg transition duration-300 shadow-md mt-6"
+        >
+          Pick Screen Color
+        </button>
+      </div>
+
+      <!-- Tool Selection -->
+      <div id="toolSelection" class="bg-gray-50 p-4 rounded-xl shadow-inner">
+        <h2 class="text-xl font-semibold mb-3 text-center">Active Tool</h2>
+        <div class="flex flex-col gap-4">
+          <button
+            id="tool-PENCIL"
+            data-tool="PENCIL"
+            class="tool-button active bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300 shadow-md text-left flex items-center"
+          >
+            <svg
+              class="w-5 h-5 inline-block mr-2"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+              ></path>
+            </svg>
+            Pencil
+          </button>
+          <button
+            id="tool-RECTANGLE"
+            data-tool="RECTANGLE"
+            class="tool-button bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-4 rounded-lg transition duration-300 shadow-md text-left flex items-center"
+          >
+            <svg
+              class="w-5 h-5 inline-block mr-2"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M9 12h6m-6 4h6m2-4v4m0 0H7a2 2 0 01-2-2v-4a2 2 0 012-2h10a2 2 0 012 2v4a2 2 0 01-2 2z"
+              ></path>
+            </svg>
+            rectangle
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div id="mainContent">
+      <h1
+        class="text-3xl font-bold text-gray-800 mb-8 text-center hidden lg:block"
+      >
+        Pixel Art Texture Designer
+      </h1>
+
+      <!-- VARIATIONS CONTAINER -->
+      <div
+        id="variationsContainer"
+        class="flex flex-col gap-12 w-full max-w-full"
+      >
+        <!-- Variation elements will be injected here by JavaScript -->
+      </div>
+
+      <!-- RANDOM TILED RENDERER -->
+      <div
+        id="randomTiledRenderer"
+        class="w-full max-w-full bg-white p-6 rounded-xl shadow-2xl mt-12"
+      >
+        <h2 class="text-2xl font-bold text-gray-800 mb-4 text-center">
+          Master Preview (All Variations randomized)
+        </h2>
+        <div class="flex justify-center items-center">
+          <canvas
+            id="randomViewerCanvas"
+            width="800"
+            height="400"
+            class="viewer-canvas"
+          ></canvas>
+        </div>
+        <p class="mt-4 text-center text-sm text-gray-600">
+          This view randomly selects a texture from all existing variations for
+          each tile.
+        </p>
+      </div>
+    </div>
+
+    <!-- Message Box -->
+    <div
+      id="messageBox"
+      class="fixed bottom-4 right-4 bg-green-500 text-white p-3 rounded-lg shadow-xl opacity-0 transition-opacity duration-300 pointer-events-none z-50"
+    ></div>
+
+    <script type="module">
+      // --- Firebase Setup (MANDATORY for persistence) ---
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+      import {
+        getAuth,
+        signInAnonymously,
+        signInWithCustomToken,
+        onAuthStateChanged,
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+      import {
+        getFirestore,
+        doc,
+        setDoc,
+        onSnapshot,
+        collection,
+        setLogLevel,
+      } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+      // Firebase Globals
+      const appId =
+        typeof __app_id !== "undefined" ? __app_id : "default-app-id";
+      const firebaseConfig = JSON.parse(
+        typeof __firebase_config !== "undefined" ? __firebase_config : "{}"
+      );
+      const initialAuthToken =
+        typeof __initial_auth_token !== "undefined"
+          ? __initial_auth_token
+          : null;
+
+      let db,
+        auth,
+        userId = null;
+
+      setLogLevel("Debug");
+
+      // --- Core Application State ---
+      let GRID_DIMENSION = 16;
+      const CORE_CANVAS_PIXELS = 320; // Fixed size for the CORE N x N area
+      const EXTENDED_CANVAS_PIXELS = CORE_CANVAS_PIXELS * 2; // 640px for the 2N x 2N drawing area
+      let EDITOR_CELL_SIZE = CORE_CANVAS_PIXELS / GRID_DIMENSION; // Pixel size of one cell
+
+      // Wrap-around variables
+      let WRAP_GRID_OFFSET_CELLS = GRID_DIMENSION / 2; // N/2 cells border on each side
+      let WRAP_GRID_OFFSET_PIXELS = WRAP_GRID_OFFSET_CELLS * EDITOR_CELL_SIZE; // Pixel offset for the core grid
+
+      const COLOR_DEFAULT = "rgba(255, 255, 255, 0)"; // Transparent for empty cells
+      const GRID_COLOR = "#d1d5db"; // Light gray grid lines
+      const WRAP_BOUNDARY_COLOR = "#ff8000"; // Orange boundary color
+
+      // Tool Constants
+      const TOOL_PENCIL = "PENCIL";
+      const TOOL_RECTANGLE = "RECTANGLE";
+
+      // Variation and Tool State
+      let variations = []; // [{ id: string, name: string, textureData: string[] }]
+      let currentColor = "#000000"; // Primary color (LMB)
+      let secondaryColor = "#FFFFFF"; // Secondary color (RMB)
+      let currentTool = TOOL_PENCIL;
+
+      // Rectangle Tool State (stores extended canvas coordinates)
+      let rectDrawState = {
+        isDragging: false,
+        extendedStart: null, // {col, row} in 2N x 2N grid
+        extendedEnd: null, // {col, row} in 2N x 2N grid
+        activeVariationId: null,
+        activeColor: null,
+      };
+
+      // Viewer State (kept separate from variations for interaction)
+      let zoomLevel = 4.0;
+      let panOffset = { x: 0, y: 0 };
+      let isPanning = false;
+      let lastPanPos = { x: 0, y: 0 };
+      const ZOOM_MAX = 10;
+      const ZOOM_MIN = 1;
+      const ZOOM_STEP = 0.5;
+
+      // Background State
+      let backgroundCanvas, ctxBackground;
+      let bgPanOffset = { x: 0, y: 0 };
+      const BG_PIXEL_SCALE = 128; // 128x zoom as requested
+      const BG_PAN_SPEED = 0.05;
+      let lastTime = 0;
+
+      // Global DOM elements
+      let primaryColorPicker, secondaryColorPicker;
+      let variationsContainer;
+      let randomViewerCanvas, ctxRandomViewer;
+      let currentGridSizeDisplay;
+
+      // Helper for positive modulo operation
+      const mod = (n, m) => ((n % m) + m) % m;
+
+      // --- Utility Functions ---
+
+      function getVariationById(id) {
+        return variations.find((v) => v.id === id);
+      }
+
+      /** Shows a temporary message box. */
+      function showMessage(message, duration = 2000) {
+        const box = document.getElementById("messageBox");
+        box.textContent = message;
+        box.style.opacity = "1";
+        clearTimeout(box.timer);
+        box.timer = setTimeout(() => {
+          box.style.opacity = "0";
+        }, duration);
+      }
+
+      /** Generates a unique ID for a new variation. */
+      function generateVariationId() {
+        return (
+          "v" +
+          Date.now().toString(36) +
+          Math.random().toString(36).substring(2, 5)
+        );
+      }
+
+      /** Resizes the entire grid, clearing all existing data. */
+      function resizeGrid(newDimension) {
+        newDimension = parseInt(newDimension);
+        if (newDimension < 8 || newDimension > 64 || newDimension % 8 !== 0) {
+          showMessage(
+            "Grid dimension must be between 8 and 64, in steps of 8.",
+            3000
+          );
+          return;
+        }
+
+        if (newDimension === GRID_DIMENSION) {
+          showMessage(
+            "Grid size is already set to " +
+              newDimension +
+              "x" +
+              newDimension +
+              ".",
+            2000
+          );
+          return;
+        }
+
+        GRID_DIMENSION = newDimension;
+        EDITOR_CELL_SIZE = CORE_CANVAS_PIXELS / GRID_DIMENSION;
+        WRAP_GRID_OFFSET_CELLS = GRID_DIMENSION / 2;
+        WRAP_GRID_OFFSET_PIXELS = WRAP_GRID_OFFSET_CELLS * EDITOR_CELL_SIZE;
+
+        variations = []; // Clear all data
+
+        // Update UI display
+        currentGridSizeDisplay.textContent = `${GRID_DIMENSION}x${GRID_DIMENSION}`;
+
+        // Re-initialize and save the empty state
+        initializeDefaultVariation(true);
+        showMessage(
+          `Grid successfully resized to ${GRID_DIMENSION}x${GRID_DIMENSION}. All work was cleared.`,
+          3500
+        );
+      }
+
+      // --- Persistence (Firestore) ---
+
+      /** Gets the Firestore document path for the user's texture collection. */
+      function getCollectionDocRef() {
+        if (!db || !userId) return null;
+        const docPath = `/artifacts/${appId}/users/${userId}/textures/variationCollection`;
+        return doc(db, docPath);
+      }
+
+      /** Saves the current variations array and grid dimension to Firestore. */
+      async function saveVariations() {
+        const docRef = getCollectionDocRef();
+        if (!docRef) return;
+        try {
+          // Store the variations array as a JSON string
+          const dataToSave = JSON.stringify(variations);
+          await setDoc(
+            docRef,
+            {
+              gridDimension: GRID_DIMENSION, // Save the current dimension
+              variations: dataToSave,
+              updated: new Date(),
+            },
+            { merge: true }
+          );
+          // console.log("Variations saved to Firestore.");
+        } catch (error) {
+          console.error("Error saving variations:", error);
+        }
+      }
+
+      /** Sets up the real-time listener to load and update variations data. */
+      function setupVariationListener() {
+        const docRef = getCollectionDocRef();
+        if (!docRef) return;
+
+        onSnapshot(
+          docRef,
+          (docSnap) => {
+            if (docSnap.exists()) {
+              const data = docSnap.data();
+
+              // 1. Load Grid Dimension
+              if (data.gridDimension && data.gridDimension !== GRID_DIMENSION) {
+                GRID_DIMENSION = data.gridDimension;
+                EDITOR_CELL_SIZE = CORE_CANVAS_PIXELS / GRID_DIMENSION;
+                WRAP_GRID_OFFSET_CELLS = GRID_DIMENSION / 2;
+                WRAP_GRID_OFFSET_PIXELS =
+                  WRAP_GRID_OFFSET_CELLS * EDITOR_CELL_SIZE;
+                currentGridSizeDisplay.textContent = `${GRID_DIMENSION}x${GRID_DIMENSION}`;
+              }
+
+              // 2. Load Variations
+              if (data.variations) {
+                try {
+                  const loadedData = JSON.parse(data.variations);
+                  if (Array.isArray(loadedData) && loadedData.length > 0) {
+                    variations = loadedData;
+                    renderAllVariations();
+                    drawBackground();
+                    drawRandomTiledViewer();
+                  } else {
+                    initializeDefaultVariation(false);
+                  }
+                } catch (e) {
+                  console.error("Error parsing variation data:", e);
+                  initializeDefaultVariation(false);
+                }
+              } else {
+                initializeDefaultVariation(false);
+              }
+            } else {
+              initializeDefaultVariation(false);
+            }
+          },
+          (error) => {
+            console.error("Firestore listener error:", error);
+            initializeDefaultVariation(false);
+          }
+        );
+      }
+
+      /** Initializes with a single default variation if none are loaded. */
+      function initializeDefaultVariation(forceSave = false) {
+        if (variations.length === 0 || forceSave) {
+          const defaultData = Array(GRID_DIMENSION * GRID_DIMENSION).fill(
+            COLOR_DEFAULT
+          );
+
+          // Reset variations array and add the new default
+          variations = [
+            {
+              id: "v0",
+              name: "Variation 0",
+              textureData: defaultData, // Stored as Array
+            },
+          ];
+
+          renderAllVariations();
+          saveVariations();
+          if (!forceSave) {
+            showMessage(
+              "Starting new texture collection. Data will be saved automatically.",
+              2000
+            );
+          }
+        }
+      }
+
+      // --- Variation Management & Rendering ---
+
+      /** Creates a new variation, optionally copying data from a source. */
+      function createVariation(sourceId = null) {
+        const sourceVariation = getVariationById(sourceId);
+        const newId = generateVariationId();
+        const newIndex = variations.length;
+        const newName = `Variation ${newIndex}`;
+
+        let newData = Array(GRID_DIMENSION * GRID_DIMENSION).fill(
+          COLOR_DEFAULT
+        );
+
+        if (sourceVariation) {
+          // Deep copy the texture data
+          newData = [...sourceVariation.textureData];
+        }
+
+        variations.push({
+          id: newId,
+          name: newName,
+          textureData: newData,
+        });
+
+        renderAllVariations();
+        saveVariations();
+        showMessage(`${newName} created!`, 1000);
+      }
+
+      /** Renders the full UI for all variations. */
+      function renderAllVariations() {
+        const totalCount = variations.length;
+
+        variationsContainer.innerHTML = variations
+          .map((v, index) => {
+            // Ensure name reflects current index
+            if (
+              !v.name.startsWith("Variation") ||
+              index !== parseInt(v.name.split(" ")[1])
+            ) {
+              // Only update the default name if it was a default name and the index changed
+              // Otherwise, keep the custom name.
+            }
+
+            return getVariationHtml(v, totalCount);
+          })
+          .join("");
+
+        // Reattach all specific event listeners
+        variations.forEach((v) => {
+          // Check if the DOM element exists before attaching listeners
+          if (document.getElementById(`editorCanvas-${v.id}`)) {
+            attachVariationListeners(v.id);
+
+            // Attach Name Edit Listener
+            const nameDisplay = document.getElementById(`name-display-${v.id}`);
+            if (nameDisplay) {
+              nameDisplay.addEventListener("click", () => handleNameEdit(v.id));
+            }
+
+            // Render content inside the newly created DOM elements
+            const textureData = getVariationById(v.id).textureData;
+            drawEditor(v.id, textureData);
+            drawViewer(v.id, textureData);
+            renderPalette(v.id, textureData);
+          }
+        });
+
+        // Reattach global control listeners that operate on the variation list
+        attachGlobalVariationControls();
+
+        drawRandomTiledViewer(); // Update the random viewer
+      }
+
+      /** Attaches non-canvas, variation-specific control listeners (buttons). */
+      function attachGlobalVariationControls() {
+        // Use event delegation or re-query all buttons
+        document
+          .querySelectorAll(".create-variation-btn")
+          .forEach(
+            (btn) => (btn.onclick = () => createVariation(btn.dataset.id))
+          );
+
+        // Delete button listener
+        document.querySelectorAll(".delete-variation-btn").forEach((btn) => {
+          btn.onclick = () => deleteVariation(btn.dataset.id);
+        });
+
+        document
+          .querySelectorAll(".save-png-btn")
+          .forEach(
+            (btn) => (btn.onclick = () => saveTextureAsPng(btn.dataset.id))
+          );
+        document
+          .querySelectorAll(".reset-view-btn")
+          .forEach((btn) => (btn.onclick = () => resetViewer(btn.dataset.id)));
+        document
+          .querySelectorAll(".clear-texture-btn")
+          .forEach((btn) => (btn.onclick = () => clearTexture(btn.dataset.id)));
+      }
+
+      /** Handles the click-to-edit logic for the variation name. */
+      function handleNameEdit(id) {
+        const display = document.getElementById(`name-display-${id}`);
+        const editInput = document.getElementById(`name-edit-${id}`);
+        const variation = getVariationById(id);
+
+        if (!display || !editInput || !variation) return;
+
+        // Show input, hide display
+        display.classList.add("hidden");
+        editInput.value = variation.name; // Ensure current name is loaded
+        editInput.classList.remove("hidden");
+        editInput.focus();
+        editInput.select();
+
+        // Define handlers
+        const saveAndCleanup = () => {
+          let newName = editInput.value.trim();
+
+          // Fallback to a default name if empty
+          if (newName === "") {
+            const index = variations.findIndex((v) => v.id === id);
+            newName = `Variation ${index}`;
+          }
+
+          // Update state and UI
+          variation.name = newName;
+          display.textContent = newName;
+
+          // Apply hide logic again if only one variation exists
+          if (variations.length === 1) {
+            display.classList.add("hidden");
+          } else {
+            display.classList.remove("hidden");
+          }
+
+          // Hide input
+          editInput.classList.add("hidden");
+
+          // Save to cloud
+          saveVariations();
+          showMessage(`Name updated to: ${newName}`, 1000);
+
+          // Cleanup event listeners (crucial to prevent memory leaks/multiple triggers)
+          editInput.removeEventListener("blur", blurHandler);
+          editInput.removeEventListener("keydown", keyHandler);
+        };
+
+        const blurHandler = () => {
+          saveAndCleanup();
+        };
+
+        const keyHandler = (e) => {
+          if (e.key === "Enter") {
+            // Use setTimeout to ensure blur event is captured and fired correctly
+            setTimeout(() => editInput.blur(), 0);
+          }
+        };
+
+        // Add listeners
+        editInput.addEventListener("blur", blurHandler);
+        editInput.addEventListener("keydown", keyHandler);
+      }
+
+      /** Generates the HTML structure for a single variation element. */
+      function getVariationHtml(v, totalCount) {
+        const canDelete = totalCount > 1;
+        const hideNameClass = totalCount === 1 ? "hidden" : "";
+
+        return `
+                <div id="variation-${
+                  v.id
+                }" class="bg-white p-6 rounded-xl shadow-lg border-t-4 border-blue-500">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 border-b pb-4">
+                        
+                        <!-- Name Display (Clickable) -->
+                        <h2 id="name-display-${v.id}" data-id="${
+          v.id
+        }" class="text-2xl font-bold text-gray-800 mb-3 sm:mb-0 cursor-pointer hover:text-blue-600 ${hideNameClass}">
+                            ${v.name}
+                        </h2>
+                        <!-- Name Edit Input (Hidden by Default) -->
+                        <input type="text" id="name-edit-${
+                          v.id
+                        }" class="hidden text-2xl font-bold text-gray-800 mb-3 sm:mb-0 w-full rounded-md border-gray-300 shadow-sm px-2 py-1" value="${
+          v.name
+        }" maxlength="30">
+                        
+                        <div class="flex flex-wrap gap-3 items-center">
+                            <button data-id="${
+                              v.id
+                            }" class="create-variation-btn bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300 shadow-md text-sm whitespace-nowrap">
+                                Create New Variation
+                            </button>
+                            ${
+                              canDelete
+                                ? `<button data-id="${v.id}" class="delete-variation-btn bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg transition duration-300 shadow-md text-sm whitespace-nowrap">
+                                    Delete
+                                </button>`
+                                : ""
+                            }
+                        </div>
+                    </div>
+                    
+                    <div class="flex flex-col lg:flex-row gap-8 w-full">
+                        <!-- Editor Area -->
+                        <div class="flex flex-col items-center bg-gray-50 p-4 rounded-xl shadow-inner flex-1 border border-gray-200">
+                            <h3 class="text-lg font-semibold mb-3">Editor (${GRID_DIMENSION}x${GRID_DIMENSION} Core + Wrap)</h3>
+                            <canvas id="editorCanvas-${
+                              v.id
+                            }" class="editor-canvas" width="${EXTENDED_CANVAS_PIXELS}" height="${EXTENDED_CANVAS_PIXELS}"></canvas>
+                            <p class="mt-2 text-sm text-gray-600 font-bold text-orange-600">The orange border highlights the core ${GRID_DIMENSION}x${GRID_DIMENSION} texture</p>
+                            <p class="mt-1 text-sm text-gray-600">LMB: Primary Color, RMB: Secondary Color.</p>
+                            <!-- Palette Section -->
+                            <div class="w-full mt-6 pt-4 border-t border-gray-200">
+                                <h4 class="text-base font-semibold text-center mb-3">Palette (LMB to set Primary, RMB to set Secondary)</h4>
+                                <div id="paletteContainer-${
+                                  v.id
+                                }" class="flex flex-wrap justify-center gap-3">
+                                    <p class="text-gray-500 italic text-sm">Start drawing to build your palette!</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Viewer Area -->
+                        <div class="flex flex-col items-center bg-gray-50 p-4 rounded-xl shadow-inner flex-1 border border-gray-200">
+                            <h3 class="text-lg font-semibold mb-3">Tiled View</h3>
+                            <canvas id="viewerCanvas-${
+                              v.id
+                            }" class="viewer-canvas" width="500" height="500"></canvas>
+                            <div class="mt-3 text-sm text-gray-600">
+                                <span id="zoomDisplay-${
+                                  v.id
+                                }" class="mr-3 font-bold text-indigo-600">4.0x</span>
+                                <span>(Scroll: Zoom, Drag: Pan)</span>
+                            </div>
+                            <div class="flex flex-wrap gap-4 mt-4 justify-center">
+                                <button data-id="${
+                                  v.id
+                                }" class="save-png-btn bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg transition duration-300 shadow-md text-sm">
+                                    Save PNG
+                                </button>
+                                <button data-id="${
+                                  v.id
+                                }" class="reset-view-btn bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 rounded-lg transition duration-300 shadow-md text-sm">
+                                    Reset View
+                                </button>
+                                <button data-id="${
+                                  v.id
+                                }" class="clear-texture-btn bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition duration-300 shadow-md text-sm">
+                                    Clear
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+      }
+
+      /** Attaches all drawing/control listeners to a specific variation's elements. */
+      function attachVariationListeners(id) {
+        const editorCanvas = document.getElementById(`editorCanvas-${id}`);
+        const viewerCanvas = document.getElementById(`viewerCanvas-${id}`);
+
+        // Editor Listeners
+        editorCanvas.addEventListener("mousedown", (e) =>
+          handleDrawStart(e, id)
+        );
+        editorCanvas.addEventListener("mousemove", (e) =>
+          handleDrawMove(e, id)
+        );
+        editorCanvas.addEventListener("mouseup", handleDrawEnd);
+        editorCanvas.addEventListener("mouseleave", handleDrawEnd);
+        // Crucial: Prevent default context menu on editor to allow RMB drawing
+        editorCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+        editorCanvas.addEventListener(
+          "touchstart",
+          (e) => handleDrawStart(e.touches[0], id),
+          { passive: false }
+        );
+        editorCanvas.addEventListener(
+          "touchmove",
+          (e) => handleDrawMove(e.touches[0], id),
+          { passive: false }
+        );
+        editorCanvas.addEventListener("touchend", handleDrawEnd);
+
+        // Viewer Listeners (Shared state for pan/zoom across all viewers for simplicity)
+        viewerCanvas.addEventListener("wheel", (e) => handleZoom(e, id), {
+          passive: false,
+        });
+        viewerCanvas.addEventListener("mousedown", handlePanStart);
+        viewerCanvas.addEventListener("mousemove", handlePanMove);
+        viewerCanvas.addEventListener("mouseup", handlePanEnd);
+        viewerCanvas.addEventListener("mouseleave", handlePanEnd);
+        viewerCanvas.addEventListener("touchstart", handlePanStart, {
+          passive: false,
+        });
+        viewerCanvas.addEventListener("touchmove", handlePanMove, {
+          passive: false,
+        });
+        viewerCanvas.addEventListener("touchend", handlePanEnd);
+      }
+
+      function deleteVariation(id) {
+        // If it's the last variation, prevent deletion.
+        if (variations.length <= 1) {
+          showMessage("Cannot delete the last remaining variation.", 2000);
+          return;
+        }
+
+        const name = getVariationById(id)?.name || "Variation";
+        variations = variations.filter((v) => v.id !== id);
+
+        // Re-index and name elements
+        variations.forEach((v, index) => {
+          // Only reset name if it was the default name and the index changed
+          if (
+            v.name.startsWith("Variation") &&
+            v.name !== `Variation ${index}`
+          ) {
+            v.name = `Variation ${index}`;
+          }
+        });
+
+        renderAllVariations();
+        saveVariations();
+        showMessage(`${name} deleted.`, 1500);
+      }
+
+      // --- Palette Functions ---
+
+      /** Generates the palette data (color, count) from the texture data. */
+      function generatePaletteData(textureData) {
+        const palette = {};
+        for (const color of textureData) {
+          if (color === COLOR_DEFAULT) continue;
+          palette[color] = (palette[color] || 0) + 1;
+        }
+        return Object.entries(palette)
+          .map(([color, count]) => ({ color, count }))
+          .sort((a, b) => b.count - a.count);
+      }
+
+      /** Renders the color palette below the editor for a specific variation. */
+      function renderPalette(id, textureData) {
+        const paletteData = generatePaletteData(textureData);
+        const paletteContainer = document.getElementById(
+          `paletteContainer-${id}`
+        );
+        if (!paletteContainer) return;
+        paletteContainer.innerHTML = "";
+
+        if (paletteData.length === 0) {
+          paletteContainer.innerHTML =
+            '<p class="text-gray-500 italic text-sm">Start drawing to build your palette!</p>';
+          return;
+        }
+
+        const html = paletteData
+          .map(
+            (item) => `
+                <div class="palette-swatch-item flex flex-col items-center p-2 rounded-lg transition duration-150 transform hover:scale-105 cursor-pointer bg-gray-200 shadow-sm border border-gray-300" 
+                    data-color="${item.color}"
+                    style="border-left: 6px solid ${item.color};"
+                    title="LMB: Primary Color, RMB: Secondary Color">
+                    <div class="w-7 h-7 rounded-full mb-1 border border-gray-400" 
+                        style="background-color: ${item.color};"></div>
+                    <p class="text-xs font-mono text-gray-700 font-bold">${item.color.toUpperCase()}</p>
+                    <p class="text-xs text-gray-500">${item.count} pixels</p>
+                </div>
+            `
+          )
+          .join("");
+
+        paletteContainer.innerHTML = `<div class="flex flex-wrap justify-center gap-3 w-full">${html}</div>`;
+
+        paletteContainer
+          .querySelectorAll(".palette-swatch-item")
+          .forEach((swatch) => {
+            const colorToUse = swatch.getAttribute("data-color");
+            if (!colorToUse) return;
+
+            // LMB sets PRIMARY color
+            swatch.addEventListener("click", () => {
+              currentColor = colorToUse;
+              primaryColorPicker.value = colorToUse;
+              showMessage(
+                `Primary color set to ${colorToUse.toUpperCase()}`,
+                1000
+              );
+            });
+
+            // RMB sets SECONDARY color
+            swatch.addEventListener("contextmenu", (e) => {
+              e.preventDefault(); // Prevent browser context menu
+              secondaryColor = colorToUse;
+              secondaryColorPicker.value = colorToUse;
+              showMessage(
+                `Secondary color set to ${colorToUse.toUpperCase()}`,
+                1000
+              );
+            });
+          });
+      }
+
+      // --- Drawing/Rendering Functions ---
+
+      /** Renders the 2N x 2N extended grid, showing the N x N core and wrap area. */
+      function drawEditor(id, textureData, temporaryRect = null) {
+        const canvas = document.getElementById(`editorCanvas-${id}`);
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+
+        // Clear to white/light background for editor
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const totalCells = GRID_DIMENSION * 2; // 2N
+
+        // Draw all pixels over the 2N x 2N grid
+        for (let i = 0; i < totalCells; i++) {
+          // extendedRow
+          for (let j = 0; j < totalCells; j++) {
+            // extendedCol
+
+            // 1. Calculate shifted coordinates (relative to the core grid starting at 0,0)
+            const shiftedCol = j - WRAP_GRID_OFFSET_CELLS;
+            const shiftedRow = i - WRAP_GRID_OFFSET_CELLS;
+
+            // 2. Apply toroidal wrapping (mod N) to get the index into the N x N textureData
+            const wrappedCol = mod(shiftedCol, GRID_DIMENSION);
+            const wrappedRow = mod(shiftedRow, GRID_DIMENSION);
+
+            const index = wrappedRow * GRID_DIMENSION + wrappedCol;
+            const color = textureData[index];
+
+            // 3. Draw the pixel color
+            if (color && color !== COLOR_DEFAULT) {
+              ctx.fillStyle = color;
+              ctx.fillRect(
+                j * EDITOR_CELL_SIZE,
+                i * EDITOR_CELL_SIZE,
+                EDITOR_CELL_SIZE,
+                EDITOR_CELL_SIZE
+              );
+            }
+
+            // 4. Draw the grid lines
+            ctx.strokeStyle = GRID_COLOR;
+            ctx.strokeRect(
+              j * EDITOR_CELL_SIZE,
+              i * EDITOR_CELL_SIZE,
+              EDITOR_CELL_SIZE,
+              EDITOR_CELL_SIZE
+            );
+          }
+        }
+
+        // 5. Draw the core N x N boundary (the middle 320px area)
+        ctx.strokeStyle = WRAP_BOUNDARY_COLOR;
+        ctx.lineWidth = 4; // Thicker line for boundary
+        ctx.strokeRect(
+          WRAP_GRID_OFFSET_PIXELS, // N/2 offset in pixels
+          WRAP_GRID_OFFSET_PIXELS, // N/2 offset in pixels
+          CORE_CANVAS_PIXELS, // N pixels wide
+          CORE_CANVAS_PIXELS // N pixels high
+        );
+        ctx.lineWidth = 1; // Reset line width
+
+        // Draw temporary rectangle overlay if the tool is active
+        if (currentTool === TOOL_RECTANGLE && temporaryRect) {
+          // The temporary rect coordinates are based on the extended grid (0 to 640)
+          const { x, y, w, h } = temporaryRect;
+          ctx.strokeStyle = "#3b82f6";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(x, y, w, h);
+
+          ctx.fillStyle = "rgba(59, 130, 246, 0.3)";
+          ctx.fillRect(x, y, w, h);
+        }
+      }
+
+      /** Renders the texture tiled, with pan and zoom. */
+      function drawViewer(id, textureData) {
+        const canvas = document.getElementById(`viewerCanvas-${id}`);
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+
+        const cw = canvas.width;
+        const ch = canvas.height;
+        const TEXTURE_PX_SIZE = GRID_DIMENSION * zoomLevel;
+
+        ctx.fillStyle = "#e5e7eb";
+        ctx.fillRect(0, 0, cw, ch);
+
+        const textureDisplaySize = GRID_DIMENSION * zoomLevel;
+
+        ctx.save();
+        let startX = panOffset.x % textureDisplaySize;
+        let startY = panOffset.y % textureDisplaySize;
+
+        if (startX > 0) startX -= textureDisplaySize;
+        if (startY > 0) startY -= textureDisplaySize;
+
+        const numTilesX = Math.ceil((cw - startX) / textureDisplaySize);
+        const numTilesY = Math.ceil((ch - startY) / textureDisplaySize);
+
+        for (let i = 0; i < numTilesY; i++) {
+          for (let j = 0; j < numTilesX; j++) {
+            const tileX = startX + j * textureDisplaySize;
+            const tileY = startY + i * textureDisplaySize;
+
+            for (let row = 0; row < GRID_DIMENSION; row++) {
+              for (let col = 0; col < GRID_DIMENSION; col++) {
+                const index = row * GRID_DIMENSION + col;
+                const color = textureData[index];
+
+                if (color && color !== COLOR_DEFAULT) {
+                  ctx.fillStyle = color;
+                  const x = tileX + col * zoomLevel;
+                  const y = tileY + row * zoomLevel;
+                  ctx.fillRect(x, y, zoomLevel, zoomLevel);
+                }
+              }
+            }
+          }
+        }
+
+        ctx.restore();
+        // Update zoom display
+        const zoomElement = document.getElementById(`zoomDisplay-${id}`);
+        if (zoomElement) zoomElement.textContent = `${zoomLevel.toFixed(1)}x`;
+      }
+
+      /** Renders the tiled view, picking a random texture for each tile. */
+      function drawRandomTiledViewer() {
+        if (!ctxRandomViewer || variations.length === 0) return;
+
+        const cw = randomViewerCanvas.width;
+        const ch = randomViewerCanvas.height;
+        const TILE_PX_SIZE = 64; // Fixed tile size for this specific viewer
+        const TILE_ZOOM = TILE_PX_SIZE / GRID_DIMENSION;
+
+        ctxRandomViewer.fillStyle = "#1f2937"; // Dark background
+        ctxRandomViewer.fillRect(0, 0, cw, ch);
+
+        const numTilesX = Math.ceil(cw / TILE_PX_SIZE);
+        const numTilesY = Math.ceil(ch / TILE_PX_SIZE);
+
+        for (let i = 0; i < numTilesY; i++) {
+          for (let j = 0; j < numTilesX; j++) {
+            // Randomly select one variation
+            const randomIndex = Math.floor(Math.random() * variations.length);
+            const randomVariationData = variations[randomIndex].textureData;
+
+            const tileX = j * TILE_PX_SIZE;
+            const tileY = i * TILE_PX_SIZE;
+
+            // Draw the random texture
+            for (let row = 0; row < GRID_DIMENSION; row++) {
+              for (let col = 0; col < GRID_DIMENSION; col++) {
+                const index = row * GRID_DIMENSION + col;
+                const color = randomVariationData[index];
+
+                if (color && color !== COLOR_DEFAULT) {
+                  ctxRandomViewer.fillStyle = color;
+                  const x = tileX + col * TILE_ZOOM;
+                  const y = tileY + row * TILE_ZOOM;
+                  ctxRandomViewer.fillRect(x, y, TILE_ZOOM, TILE_ZOOM);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      /** Renders the texture at 128x scale, panned, for the background. */
+      function drawBackground() {
+        if (!ctxBackground) return;
+        // Use the first variation's texture data for the global background
+        const textureData =
+          variations.length > 0
+            ? variations[0].textureData
+            : Array(GRID_DIMENSION * GRID_DIMENSION).fill(COLOR_DEFAULT);
+
+        const cw = backgroundCanvas.width;
+        const ch = backgroundCanvas.height;
+        const TEXTURE_ZOOMED_SIZE = GRID_DIMENSION * BG_PIXEL_SCALE;
+
+        ctxBackground.clearRect(0, 0, cw, ch);
+        ctxBackground.save();
+
+        let startX = bgPanOffset.x % TEXTURE_ZOOMED_SIZE;
+        let startY = bgPanOffset.y % TEXTURE_ZOOMED_SIZE;
+
+        if (startX > 0) startX -= TEXTURE_ZOOMED_SIZE;
+        if (startY > 0) startY -= TEXTURE_ZOOMED_SIZE;
+
+        const numTilesX = Math.ceil((cw - startX) / TEXTURE_ZOOMED_SIZE);
+        const numTilesY = Math.ceil((ch - startY) / TEXTURE_ZOOMED_SIZE);
+
+        for (let i = 0; i < numTilesY; i++) {
+          for (let j = 0; j < numTilesX; j++) {
+            const tileX = startX + j * TEXTURE_ZOOMED_SIZE;
+            const tileY = startY + i * TEXTURE_ZOOMED_SIZE;
+
+            for (let row = 0; row < GRID_DIMENSION; row++) {
+              for (let col = 0; col < GRID_DIMENSION; col++) {
+                const index = row * GRID_DIMENSION + col;
+                const color = textureData[index];
+
+                if (color && color !== COLOR_DEFAULT) {
+                  ctxBackground.fillStyle = color;
+                  const x = tileX + col * BG_PIXEL_SCALE;
+                  const y = tileY + row * BG_PIXEL_SCALE;
+                  ctxBackground.fillRect(x, y, BG_PIXEL_SCALE, BG_PIXEL_SCALE);
+                }
+              }
+            }
+          }
+        }
+
+        ctxBackground.restore();
+      }
+
+      /** Continuous animation loop for panning the background. */
+      function animateBackground(timestamp) {
+        if (!lastTime) lastTime = timestamp;
+        const deltaTime = timestamp - lastTime;
+        lastTime = timestamp;
+
+        const panStep = BG_PAN_SPEED * (deltaTime / 16);
+        bgPanOffset.x += panStep;
+        bgPanOffset.y += panStep * 0.5;
+
+        drawBackground();
+
+        requestAnimationFrame(animateBackground);
+      }
+
+      /** Renders the N x N texture onto a temporary canvas and triggers a PNG download. */
+      function saveTextureAsPng(id) {
+        const variation = getVariationById(id);
+        if (!variation) return;
+
+        const tempCanvas = document.createElement("canvas");
+        tempCanvas.width = GRID_DIMENSION;
+        tempCanvas.height = GRID_DIMENSION;
+        const ctxTemp = tempCanvas.getContext("2d");
+
+        ctxTemp.clearRect(0, 0, GRID_DIMENSION, GRID_DIMENSION);
+
+        for (let i = 0; i < GRID_DIMENSION; i++) {
+          for (let j = 0; j < GRID_DIMENSION; j++) {
+            const index = i * GRID_DIMENSION + j;
+            const color = variation.textureData[index];
+
+            if (color && color !== COLOR_DEFAULT) {
+              ctxTemp.fillStyle = color;
+              ctxTemp.fillRect(j, i, 1, 1);
+            }
+          }
+        }
+
+        const dataURL = tempCanvas.toDataURL("image/png");
+        const a = document.createElement("a");
+        a.href = dataURL;
+        a.download = `${variation.name
+          .toLowerCase()
+          .replace(/\s/g, "_")}_${GRID_DIMENSION}x${GRID_DIMENSION}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+
+        showMessage(`${variation.name} saved as PNG!`, 1500);
+      }
+
+      // --- Tool & Drawing Logic ---
+
+      /** Converts mouse/touch coords to an extended grid index, and provides wrapped coords. */
+      function getGridCoords(e, id) {
+        const editorCanvas = document.getElementById(`editorCanvas-${id}`);
+        if (!editorCanvas) return null;
+
+        const rect = editorCanvas.getBoundingClientRect();
+        const clientX =
+          e.clientX ||
+          (e.touches && e.touches[0] ? e.touches[0].clientX : null);
+        const clientY =
+          e.clientY ||
+          (e.touches && e.touches[0] ? e.touches[0].clientY : null);
+
+        if (clientX === null || clientY === null) return null;
+
+        const x = clientX - rect.left;
+        const y = clientY - rect.top;
+
+        const totalCells = GRID_DIMENSION * 2; // 2N
+        const currentCellSize = EXTENDED_CANVAS_PIXELS / totalCells; // Should be equal to EDITOR_CELL_SIZE
+
+        // 1. Calculate the extended (2N x 2N) grid coordinates
+        const extendedCol = Math.floor(x / currentCellSize);
+        const extendedRow = Math.floor(y / currentCellSize);
+
+        if (
+          extendedCol >= 0 &&
+          extendedCol < totalCells &&
+          extendedRow >= 0 &&
+          extendedRow < totalCells
+        ) {
+          // 2. Calculate the wrapped (N x N) grid coordinates for actual data storage
+          // Shift the coordinate system so the core area starts at 0, 0 for wrapping calculation
+          const shiftedCol = extendedCol - WRAP_GRID_OFFSET_CELLS;
+          const shiftedRow = extendedRow - WRAP_GRID_OFFSET_CELLS;
+
+          // Apply toroidal wrapping (mod N)
+          const wrappedCol = mod(shiftedCol, GRID_DIMENSION);
+          const wrappedRow = mod(shiftedRow, GRID_DIMENSION);
+
+          return {
+            col: wrappedCol, // Wrapped N (0 to N-1)
+            row: wrappedRow, // Wrapped N (0 to N-1)
+            index: wrappedRow * GRID_DIMENSION + wrappedCol,
+            extendedCol, // Extended 2N (0 to 2N-1)
+            extendedRow, // Extended 2N (0 to 2N-1)
+          };
+        }
+        return null;
+      }
+
+      function handleDrawStart(e, id) {
+        e.preventDefault();
+        const variation = getVariationById(id);
+        if (!variation) return;
+
+        // Determine active color based on mouse button: LMB (0) or RMB (2)
+        let activeColor;
+        if (e.button === 0) {
+          activeColor = currentColor; // Primary Color (LMB)
+        } else if (e.button === 2) {
+          activeColor = secondaryColor; // Secondary Color (RMB)
+        } else {
+          return; // Ignore middle click and others
+        }
+
+        const startCoords = getGridCoords(e, id);
+        if (!startCoords) return;
+
+        if (currentTool === TOOL_PENCIL) {
+          // Pencil: Use the wrapped index to modify the N x N texture data
+          variation.textureData[startCoords.index] = activeColor;
+          drawEditor(id, variation.textureData);
+        } else if (currentTool === TOOL_RECTANGLE) {
+          // Rectangle: Start drag state, store extended coordinates for visual preview
+          rectDrawState.isDragging = true;
+          rectDrawState.extendedStart = {
+            col: startCoords.extendedCol,
+            row: startCoords.extendedRow,
+          };
+          rectDrawState.extendedEnd = rectDrawState.extendedStart; // Initial end point
+          rectDrawState.activeVariationId = id;
+          rectDrawState.activeColor = activeColor;
+        }
+      }
+
+      function handleDrawMove(e, id) {
+        const variation = getVariationById(id);
+        if (!variation) return;
+
+        if (currentTool === TOOL_PENCIL) {
+          // Check if LMB (1) or RMB (2) is held down
+          const isLMBDown = e.buttons & 1;
+          const isRMBDown = e.buttons & 2;
+
+          if (!isLMBDown && !isRMBDown) return;
+
+          let activeColor;
+          if (isLMBDown) activeColor = currentColor;
+          else if (isRMBDown) activeColor = secondaryColor;
+          else return; // Should not happen if checks above passed
+
+          const coords = getGridCoords(e, id);
+          if (coords) {
+            // Use the wrapped index for data storage
+            const index = coords.index;
+            if (variation.textureData[index] !== activeColor) {
+              variation.textureData[index] = activeColor;
+              drawEditor(id, variation.textureData);
+            }
+          }
+        } else if (
+          currentTool === TOOL_RECTANGLE &&
+          rectDrawState.isDragging &&
+          rectDrawState.activeVariationId === id
+        ) {
+          const currentCoords = getGridCoords(e, id);
+          if (currentCoords) {
+            rectDrawState.extendedEnd = {
+              col: currentCoords.extendedCol,
+              row: currentCoords.extendedRow,
+            };
+
+            // Calculate rectangle drawing parameters based on extended coords (0 to 640)
+            const x1 = rectDrawState.extendedStart.col * EDITOR_CELL_SIZE;
+            const y1 = rectDrawState.extendedStart.row * EDITOR_CELL_SIZE;
+            const x2 = (rectDrawState.extendedEnd.col + 1) * EDITOR_CELL_SIZE;
+            const y2 = (rectDrawState.extendedEnd.row + 1) * EDITOR_CELL_SIZE;
+
+            const x = Math.min(x1, x2);
+            const y = Math.min(y1, y2);
+            const w = Math.abs(x2 - x1);
+            const h = Math.abs(y2 - y1);
+
+            drawEditor(id, variation.textureData, { x, y, w, h });
+          }
+        }
+      }
+
+      function handleDrawEnd(e) {
+        if (currentTool === TOOL_RECTANGLE && rectDrawState.isDragging) {
+          const { extendedStart, extendedEnd, activeColor, activeVariationId } =
+            rectDrawState;
+          const variation = getVariationById(activeVariationId);
+
+          if (variation && extendedStart && extendedEnd) {
+            // Calculate bounds in the extended grid (0 to 2N-1)
+            const startColExt = Math.min(extendedStart.col, extendedEnd.col);
+            const endColExt = Math.max(extendedStart.col, extendedEnd.col);
+            const startRowExt = Math.min(extendedStart.row, extendedEnd.row);
+            const endRowExt = Math.max(extendedStart.row, extendedEnd.row);
+
+            // Fill texture data by iterating over the extended range
+            for (let rExt = startRowExt; rExt <= endRowExt; rExt++) {
+              for (let cExt = startColExt; cExt <= endColExt; cExt++) {
+                // 1. Calculate shifted coordinates
+                const shiftedCol = cExt - WRAP_GRID_OFFSET_CELLS;
+                const shiftedRow = rExt - WRAP_GRID_OFFSET_CELLS;
+
+                // 2. Apply toroidal wrapping (mod N)
+                const wrappedCol = mod(shiftedCol, GRID_DIMENSION);
+                const wrappedRow = mod(shiftedRow, GRID_DIMENSION);
+
+                const index = wrappedRow * GRID_DIMENSION + wrappedCol;
+                variation.textureData[index] = activeColor;
+              }
+            }
+
+            // Redraw everything and save
+            drawEditor(activeVariationId, variation.textureData);
+            drawViewer(activeVariationId, variation.textureData);
+            drawBackground();
+            drawRandomTiledViewer();
+            renderPalette(activeVariationId, variation.textureData);
+            saveVariations();
+          }
+        }
+
+        // Reset draw states
+        rectDrawState.isDragging = false;
+        rectDrawState.extendedStart = null;
+        rectDrawState.extendedEnd = null;
+
+        // For both pencil and rectangle, redraw other canvases
+        if (e.button === 0 || e.button === 2) {
+          variations.forEach((v) => {
+            drawViewer(v.id, v.textureData);
+            renderPalette(v.id, v.textureData);
+          });
+          drawBackground();
+          drawRandomTiledViewer();
+          saveVariations();
+        }
+      }
+
+      function clearTexture(id) {
+        const variation = getVariationById(id);
+        if (variation) {
+          variation.textureData.fill(COLOR_DEFAULT);
+          drawEditor(id, variation.textureData);
+          drawViewer(id, variation.textureData);
+          drawBackground();
+          drawRandomTiledViewer();
+          renderPalette(id, variation.textureData);
+          saveVariations();
+          showMessage(`${variation.name} cleared and saved.`, 1000);
+        }
+      }
+
+      /** Viewer pan/zoom reset */
+      function resetViewer(id) {
+        zoomLevel = 4.0;
+        panOffset = { x: 0, y: 0 };
+        const variation = getVariationById(id);
+        if (variation) {
+          drawViewer(id, variation.textureData);
+        }
+        showMessage("Viewer reset.", 1000);
+      }
+
+      // --- Viewer Pan/Zoom Handlers --- (Shared across all viewers)
+
+      function handlePanStart(e) {
+        e.preventDefault();
+        isPanning = true;
+        lastPanPos.x = e.clientX || (e.touches ? e.touches[0].clientX : null);
+        lastPanPos.y = e.clientY || (e.touches ? e.touches[0].clientY : null);
+      }
+
+      function handlePanMove(e) {
+        // Check if dragging or if touch is active
+        if (!isPanning || (e.buttons && e.buttons === 0 && !e.touches)) {
+          isPanning = false;
+          return;
+        }
+        e.preventDefault();
+        const clientX = e.clientX || (e.touches ? e.touches[0].clientX : null);
+        const clientY = e.clientY || (e.touches ? e.touches[0].clientY : null);
+
+        if (clientX === null || clientY === null) return;
+
+        const dx = clientX - lastPanPos.x;
+        const dy = clientY - lastPanPos.y;
+
+        panOffset.x += dx;
+        panOffset.y += dy;
+
+        lastPanPos.x = clientX;
+        lastPanPos.y = clientY;
+
+        // Update all viewers
+        variations.forEach((v) => drawViewer(v.id, v.textureData));
+      }
+
+      function handlePanEnd() {
+        isPanning = false;
+      }
+
+      function handleZoom(e) {
+        e.preventDefault();
+        const direction = e.deltaY < 0 ? 1 : -1;
+
+        let newZoom = zoomLevel + direction * ZOOM_STEP;
+        newZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, newZoom));
+        newZoom = parseFloat(newZoom.toFixed(1));
+
+        if (newZoom !== zoomLevel) {
+          zoomLevel = newZoom;
+          // Update all viewers
+          variations.forEach((v) => drawViewer(v.id, v.textureData));
+        }
+      }
+
+      /** Activates the browser's native Eyedropper tool. */
+      function activateEyedropper() {
+        if (window.EyeDropper) {
+          const eyeDropper = new EyeDropper();
+          showMessage("Click anywhere on your screen to sample a color.", 2500);
+          eyeDropper
+            .open()
+            .then((result) => {
+              // When using eyedropper, it typically samples for the primary need.
+              currentColor = result.sRGBHex;
+              primaryColorPicker.value = currentColor;
+              showMessage(`Primary color picked: ${currentColor}`, 1500);
+            })
+            .catch((e) => {
+              if (e.message && e.message.includes("Canceled")) {
+                showMessage("Color picking canceled.", 1000);
+              } else {
+                console.error("Eyedropper error:", e);
+                showMessage("Eyedropper failed to launch.", 1500);
+              }
+            });
+        } else {
+          showMessage("Eyedropper tool not supported in this browser.", 3000);
+        }
+      }
+
+      function handleToolChange(tool) {
+        currentTool = tool;
+        document.querySelectorAll(".tool-button").forEach((btn) => {
+          if (btn.dataset.tool === tool) {
+            btn.classList.add("active");
+          } else {
+            btn.classList.remove("active");
+          }
+        });
+        showMessage(`${tool} selected.`, 800);
+      }
+
+      // --- Initialization ---
+
+      async function init() {
+        // Get DOM elements
+        primaryColorPicker = document.getElementById("primaryColorPicker");
+        secondaryColorPicker = document.getElementById("secondaryColorPicker");
+        variationsContainer = document.getElementById("variationsContainer");
+        randomViewerCanvas = document.getElementById("randomViewerCanvas");
+        ctxRandomViewer = randomViewerCanvas.getContext("2d");
+        currentGridSizeDisplay = document.getElementById("currentGridSize");
+
+        // Background Canvas Setup
+        backgroundCanvas = document.getElementById("backgroundCanvas");
+        ctxBackground = backgroundCanvas.getContext("2d");
+        backgroundCanvas.width = window.innerWidth;
+        backgroundCanvas.height = window.innerHeight;
+
+        // Handle window resize for background
+        window.addEventListener("resize", () => {
+          backgroundCanvas.width = window.innerWidth;
+          backgroundCanvas.height = window.innerHeight;
+          drawBackground();
+        });
+
+        // Start the background animation loop
+        animateBackground(0);
+
+        // Set initial colors
+        currentColor = primaryColorPicker.value;
+        secondaryColor = secondaryColorPicker.value;
+
+        // Set up Firebase
+        try {
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          if (initialAuthToken) {
+            await signInWithCustomToken(auth, initialAuthToken);
+          } else {
+            await signInAnonymously(auth);
+          }
+
+          onAuthStateChanged(auth, (user) => {
+            if (user) {
+              userId = user.uid;
+              setupVariationListener();
+            } else {
+              console.log("No user signed in. Using temporary local data.");
+              initializeDefaultVariation(false);
+            }
+          });
+        } catch (error) {
+          console.error("Firebase Initialization Error:", error);
+          initializeDefaultVariation(false);
+        }
+
+        // --- Control Listeners ---
+
+        primaryColorPicker.addEventListener("input", (e) => {
+          currentColor = e.target.value;
+        });
+
+        secondaryColorPicker.addEventListener("input", (e) => {
+          secondaryColor = e.target.value;
+        });
+
+        document
+          .getElementById("eyedropperBtn")
+          .addEventListener("click", activateEyedropper);
+
+        // Tool Selection Listeners
+        document
+          .getElementById("tool-PENCIL")
+          .addEventListener("click", () => handleToolChange(TOOL_PENCIL));
+        document
+          .getElementById("tool-RECTANGLE")
+          .addEventListener("click", () => handleToolChange(TOOL_RECTANGLE));
+
+        // Grid Resize Listener
+        document
+          .getElementById("applyGridSizeBtn")
+          .addEventListener("click", () => {
+            const input = document.getElementById("gridDimensionInput");
+            const newSize = parseInt(input.value);
+            resizeGrid(newSize);
+          });
+
+        // Set initial tool state
+        handleToolChange(TOOL_PENCIL);
+      }
+
+      window.onload = init;
+    </script>
+  </body>
+</html>
